@@ -27,6 +27,6 @@
     "wxt": "^0.21.4"
   },
   "dependencies": {
-    "hdtrans": "^0.9.8"
+    "hdtrans": "^0.9.9"
   }
 }
