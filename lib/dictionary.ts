@@ -20,6 +20,8 @@ export interface DictRule {
   /** Host (example.com), URL prefix, URL glob with * or a regular expression. Ignored for 'all'. */
   pattern: string;
   entries: DictEntry[];
+  /** Last content change (epoch ms). Missing means 0. Used by sync merging. */
+  updatedAt?: number;
 }
 
 export const MATCH_TYPE_LABELS: Record<MatchType, string> = {
@@ -134,6 +136,27 @@ export function newRule(partial: Partial<DictRule> = {}): DictRule {
     matchType: 'host',
     pattern: '',
     entries: [],
+    updatedAt: Date.now(),
     ...partial,
   };
+}
+
+/** True when two rules have the same content, ignoring updatedAt. */
+export function sameRuleContent(a: DictRule, b: DictRule): boolean {
+  return (
+    a.name === b.name &&
+    a.enabled === b.enabled &&
+    a.matchType === b.matchType &&
+    a.pattern === b.pattern &&
+    JSON.stringify(a.entries) === JSON.stringify(b.entries)
+  );
+}
+
+/** Returns rules where only those that are new or changed against `saved` get `updatedAt = now`. */
+export function stampUpdated(saved: DictRule[], current: DictRule[], now: number = Date.now()): DictRule[] {
+  const before = new Map(saved.map((r) => [r.id, r]));
+  return current.map((rule) => {
+    const old = before.get(rule.id);
+    return old && sameRuleContent(old, rule) ? rule : { ...rule, updatedAt: now };
+  });
 }

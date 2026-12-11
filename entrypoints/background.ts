@@ -17,6 +17,7 @@ import {
   dictRulesItem,
   frameOriginsItem,
   getSettings,
+  migrateLegacySettings,
   pendingSitesItem,
   updateSites,
 } from '@/lib/storage';
@@ -25,6 +26,10 @@ const OFFSCREEN_PATH = '/offscreen.html';
 const tabStates = new Map<number, PageState>();
 
 export default defineBackground(() => {
+  // Runs on every background start (install, update, browser start) so it also catches a first
+  // run that was cut short. Until then getSettings falls back to the old local value.
+  void migrateLegacySettings().catch(() => {});
+
   // Firefox for Android has no context menus or keyboard shortcuts; the popup still works.
   browser.runtime.onInstalled.addListener(() => {
     browser.contextMenus?.removeAll(() => {
