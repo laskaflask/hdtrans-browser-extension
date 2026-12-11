@@ -58,7 +58,12 @@ export async function onDictionaryChanged(rules: unknown[]): Promise<void> {
 export async function connectDrive(): Promise<void> {
   const token = await drive.getAccessToken({ interactive: true });
   await driveTokenItem.setValue(token);
-  await browser.runtime.sendMessage({ type: 'ui-drive-enable' } satisfies UiRequest);
+  try {
+    await browser.runtime.sendMessage({ type: 'ui-drive-enable' } satisfies UiRequest);
+  } catch (e) {
+    await driveTokenItem.setValue(null); // do not keep a token for a sync that did not start
+    throw e;
+  }
 }
 
 /** Settings page: sync now (the page also reads/watches driveSyncStateItem). */

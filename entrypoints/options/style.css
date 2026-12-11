@@ -63,3 +63,5 @@ button.small { padding: 4px 10px; font-size: 12px; }
   input[type='checkbox'] { flex: none; min-height: 0; width: 20px; height: 20px; }
   .settings label { min-height: 44px; }
 }
+.confirm { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.confirm label { display: flex; gap: 8px; align-items: center; }

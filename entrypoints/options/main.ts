@@ -14,10 +14,14 @@ import {
   type MatchType,
 } from '@/lib/dictionary';
 import type { EngineResponse, UiRequest } from '@/lib/messages';
+import type { DriveSyncState } from '@/lib/drive-sync';
+import { connectDrive, disconnectDrive, syncDriveNow } from '@/lib/drive-sync-runtime';
+import { formatSyncTime, mergeForSave, pickSelection, planRemoteChange } from '@/lib/options-sync';
 import { ALL_ORIGINS, sitePatterns } from '@/lib/sites';
 import {
   autoSitesItem,
   dictRulesItem,
+  driveSyncStateItem,
   frameOriginsItem,
   getSettings,
   settingsItem,
@@ -42,6 +46,7 @@ let rules: DictRule[] = [];
 let savedRules: DictRule[] = [];
 let selectedId: string | undefined;
 let dirty = false;
+let remoteNotice = false;
 let message: { text: string; kind: 'ok' | 'error' | 'warn' } | undefined;
 let testUrl = '';
 let engineInfo = '';
@@ -62,6 +67,7 @@ function markDirty(): void {
 
 // Settings save on change; dictionaries save with the button so a half-edited row is not applied.
 function settingsSection(settings: Settings): HTMLElement {
+  shownSettings = settings;
   const update = async (patch: Partial<Settings>) => {
     Object.assign(settings, patch);
     await settingsItem.setValue(settings);
@@ -126,6 +132,18 @@ function settingsSection(settings: Settings): HTMLElement {
       ),
     ),
   );
+}
+
+/** The visible settings section, replaced when settings change on another device. */
+let settingsEl: HTMLElement | undefined;
+let shownSettings: Settings | undefined;
+
+async function refreshSettings(): Promise<void> {
+  const next = await getSettings();
+  if (!settingsEl || JSON.stringify(next) === JSON.stringify(shownSettings)) return;
+  const el = settingsSection(next);
+  settingsEl.replaceWith(el);
+  settingsEl = el;
 }
 
 const sitesRoot = h('section', {});
@@ -566,13 +584,18 @@ async function save(): Promise<void> {
     if (res.error) warnings.push(`엔진 확인 실패: ${res.error}`);
     else if (res.userDictWarning) warnings.push(`${rule.name}\n${res.userDictWarning.replace(/^(\d+):/gm, (_, n) => `  ${Number(n) - 1}번째 행:`)}`);
   }
-  rules = stampUpdated(savedRules, rules);
+  // Sync may have changed the stored list since this page read it: merge instead of overwriting.
+  const merged = mergeForSave(savedRules, rules, await dictRulesItem.getValue());
+  rules = merged.rules;
+  savedRules = structuredClone(rules); // before the write, so its watch event reads as already known
   await dictRulesItem.setValue(rules);
-  savedRules = structuredClone(rules);
+  selectedId = pickSelection(rules, selectedId);
   dirty = false;
+  remoteNotice = false;
+  const merge = merged.storedChanged ? '다른 기기의 변경을 합쳐 ' : '';
   message = warnings.length
-    ? { text: `저장했습니다. 다음 행은 엔진이 읽지 못해 무시됩니다.\n${warnings.join('\n')}`, kind: 'warn' }
-    : { text: '저장했습니다. 다음 번역부터 적용됩니다.', kind: 'ok' };
+    ? { text: `${merge}저장했습니다. 다음 행은 엔진이 읽지 못해 무시됩니다.\n${warnings.join('\n')}`, kind: 'warn' }
+    : { text: `${merge}저장했습니다. 다음 번역부터 적용됩니다.`, kind: 'ok' };
   renderDicts();
 }
 
@@ -586,6 +609,7 @@ function renderStatus(): void {
       : dirty
         ? h('span', { class: 'muted' }, '저장하지 않은 변경이 있습니다.')
         : '',
+    ...(remoteNotice ? [h('div', { class: 'warn' }, '다른 기기의 동기화로 사전이 바뀌었습니다. 저장하면 두 변경을 합칩니다.')] : []),
   );
 }
 
@@ -607,6 +631,165 @@ function renderDicts(): void {
     ),
   );
   renderStatus();
+}
+
+// Google Drive sync: the background does the syncing; this section connects, disconnects and shows the state.
+const driveRoot = h('section', {});
+let driveState: DriveSyncState | undefined;
+let driveBusy: 'connect' | 'sync' | 'disconnect' | undefined;
+let driveError: string | undefined;
+let driveConfirming = false;
+let driveDeleteRemote = false;
+
+function errorText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+async function driveConnect(): Promise<void> {
+  if (driveBusy) return;
+  driveBusy = 'connect';
+  driveError = undefined;
+  renderDrive();
+  try {
+    await connectDrive();
+  } catch (e) {
+    driveError = `Google Drive에 연결하지 못했습니다. ${errorText(e)}`;
+  }
+  driveBusy = undefined;
+  driveState = await driveSyncStateItem.getValue();
+  renderDrive();
+}
+
+async function driveSync(): Promise<void> {
+  if (driveBusy) return;
+  driveBusy = 'sync';
+  driveError = undefined;
+  renderDrive();
+  try {
+    await syncDriveNow();
+  } catch (e) {
+    driveError = `동기화하지 못했습니다. ${errorText(e)}`;
+  }
+  driveBusy = undefined;
+  driveState = await driveSyncStateItem.getValue();
+  renderDrive();
+}
+
+async function driveDisconnect(): Promise<void> {
+  if (driveBusy) return;
+  const deleteRemote = driveDeleteRemote;
+  driveBusy = 'disconnect';
+  driveError = undefined;
+  renderDrive();
+  try {
+    const res = await disconnectDrive(deleteRemote);
+    if (res.error) driveError = `연결을 해제했습니다. 다만 ${res.error}`;
+    else if (deleteRemote && !res.remoteDeleted) driveError = '연결을 해제했지만 Drive의 사본은 지우지 못했습니다.';
+  } catch (e) {
+    driveError = `연결을 해제하지 못했습니다. ${errorText(e)}`;
+  }
+  driveBusy = undefined;
+  driveConfirming = false;
+  driveDeleteRemote = false;
+  driveState = await driveSyncStateItem.getValue();
+  renderDrive();
+}
+
+function renderDrive(): void {
+  const state = driveState;
+  const enabled = !!state?.enabled;
+  const busy = driveBusy !== undefined;
+  const children: (HTMLElement | false | undefined)[] = [h('h2', {}, '사전 동기화 (Google Drive)')];
+  if (!enabled) {
+    children.push(
+      h(
+        'div',
+        { class: 'settings' },
+        h(
+          'div',
+          { class: 'muted' },
+          '사용자 사전을 내 Google Drive에 저장해 여러 기기에서 같은 사전을 씁니다. 사전은 이 확장 전용 숨김 폴더에만 저장되며, Drive의 다른 파일은 볼 수 없습니다. 번역 설정은 브라우저 계정 동기화로 따로 따라갑니다.',
+        ),
+        h(
+          'div',
+          { class: 'row' },
+          h('button', { class: 'primary', disabled: busy, onclick: () => void driveConnect() }, driveBusy === 'connect' ? '연결하는 중…' : 'Google Drive 연결'),
+        ),
+        driveError && h('div', { class: 'error' }, driveError),
+      ),
+    );
+  } else {
+    children.push(
+      h(
+        'div',
+        { class: 'settings' },
+        h(
+          'div',
+          {},
+          state.lastSyncAt ? `마지막 동기화: ${formatSyncTime(state.lastSyncAt)}` : '아직 동기화하지 않았습니다.',
+          h('span', { class: 'muted' }, ' · 사전을 바꾸면 잠시 뒤 자동으로 동기화합니다.'),
+        ),
+        state.needsLogin && h('div', { class: 'warn' }, 'Google 로그인이 필요합니다. 다시 로그인하면 동기화가 이어집니다.'),
+        state.lastError && h('div', { class: 'error' }, `동기화 오류: ${state.lastError}`),
+        driveError && h('div', { class: 'error' }, driveError),
+        h(
+          'div',
+          { class: 'row' },
+          state.needsLogin &&
+            h('button', { class: 'primary', disabled: busy, onclick: () => void driveConnect() }, driveBusy === 'connect' ? '로그인하는 중…' : '다시 로그인'),
+          h('button', { disabled: busy || state.needsLogin, onclick: () => void driveSync() }, driveBusy === 'sync' ? '동기화하는 중…' : '지금 동기화'),
+          h(
+            'button',
+            {
+              class: 'danger',
+              disabled: busy,
+              onclick: () => {
+                driveConfirming = !driveConfirming;
+                driveDeleteRemote = false;
+                renderDrive();
+              },
+            },
+            '연결 해제',
+          ),
+        ),
+        driveConfirming &&
+          h(
+            'div',
+            { class: 'confirm' },
+            h('div', {}, '연결을 해제할까요? 이 기기의 사전은 그대로 남고, 더 이상 동기화하지 않습니다. 해제하면 Google 권한 승인도 취소되어 다음에 연결할 때 동의 화면이 다시 나타납니다.'),
+            h(
+              'label',
+              {},
+              h('input', {
+                type: 'checkbox',
+                checked: driveDeleteRemote,
+                onchange: (e: Event) => {
+                  driveDeleteRemote = (e.target as HTMLInputElement).checked;
+                },
+              }),
+              'Drive에 저장된 사전 사본도 삭제',
+            ),
+            h(
+              'div',
+              { class: 'row' },
+              h('button', { class: 'danger', disabled: busy, onclick: () => void driveDisconnect() }, driveBusy === 'disconnect' ? '해제하는 중…' : '연결 해제'),
+              h(
+                'button',
+                {
+                  disabled: busy,
+                  onclick: () => {
+                    driveConfirming = false;
+                    renderDrive();
+                  },
+                },
+                '취소',
+              ),
+            ),
+          ),
+      ),
+    );
+  }
+  driveRoot.replaceChildren(...(children.filter(Boolean) as HTMLElement[]));
 }
 
 // AGPL: users of the extension get the license and where its source is.
@@ -647,8 +830,9 @@ async function main(): Promise<void> {
   const version = h('span', { class: 'muted' }, '엔진 불러오는 중…');
   app.replaceChildren(
     h('header', {}, h('h1', {}, 'hdTrans 일본어 → 한국어'), version),
-    settingsSection(settings),
+    (settingsEl = settingsSection(settings)),
     dictsRoot,
+    driveRoot,
     sitesRoot,
     h('datalist', { id: 'pos-list' }, POS.map((p) => h('option', { value: p }))),
     licenseFooter(),
@@ -658,6 +842,34 @@ async function main(): Promise<void> {
     const inputs = app.querySelectorAll<HTMLInputElement>('.entries tbody tr:last-child input');
     inputs[0]?.focus();
   }
+  driveState = await driveSyncStateItem.getValue();
+  renderDrive();
+  driveSyncStateItem.watch((state) => {
+    driveState = state;
+    // The page drives its own connect/disconnect; their results are drawn when they finish.
+    if (!driveBusy) {
+      if (!state.enabled) driveConfirming = false;
+      renderDrive();
+    }
+  });
+  setInterval(() => driveState?.enabled && !driveBusy && renderDrive(), 60_000);
+
+  // Sync changes stored data under the open page: the dictionary and, via the browser account, the settings.
+  dictRulesItem.watch((stored) => {
+    const action = planRemoteChange(savedRules, stored ?? [], dirty);
+    if (action === 'reload') {
+      rules = structuredClone(stored ?? []);
+      savedRules = structuredClone(rules);
+      selectedId = pickSelection(rules, selectedId);
+      remoteNotice = false;
+      renderDicts();
+    } else {
+      remoteNotice = action === 'defer';
+      renderStatus();
+    }
+  });
+  settingsItem.watch(() => void refreshSettings());
+
   void renderSiteAccess();
   // A permission granted or taken back in the browser updates the stored lists from the background.
   autoSitesItem.watch(() => void renderSiteAccess());

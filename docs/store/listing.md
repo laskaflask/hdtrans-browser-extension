@@ -24,7 +24,7 @@ Chrome 웹 스토어와 Firefox 애드온(AMO) 등록 화면에 그대로 붙여
 ### 상세 설명
 
 ```text
-일본어 웹 페이지를 한국어로 번역합니다. AI 번역이 아니라 규칙 기반 번역 엔진 hdTrans를 브라우저 안에서 실행하므로, 번역할 페이지 내용을 외부 서버로 보내지 않습니다. 인터넷 연결이 없어도 번역합니다.
+일본어 웹 페이지를 한국어로 번역합니다. AI 번역이 아니라 규칙 기반 번역 엔진 hdTrans를 브라우저 안에서 실행하므로, 번역할 페이지 내용을 외부 서버로 보내지 않습니다. 번역은 인터넷 연결이 없어도 됩니다.
 
 ■ 사용 방법
 • 페이지에서 우클릭 → "hdTrans로 번역하기"
@@ -40,10 +40,11 @@ Chrome 웹 스토어와 Firefox 애드온(AMO) 등록 화면에 그대로 붙여
 • 이미지 설명, 툴팁, 입력 안내문도 번역합니다.
 • 사용자 사전: 고유명사나 자주 틀리는 단어를 직접 등록합니다. 모든 사이트, 특정 사이트, 주소 패턴별로 사전을 나눠 둘 수 있고, TSV로 붙여 넣거나 내보낼 수 있습니다.
 • 대사(「」) 말투를 기본(내일 간다)과 부드럽게(내일 갈 거야) 중에서 고릅니다.
+• 동기화: 번역 설정은 브라우저 계정 동기화(Chrome은 Google 계정, Firefox는 Mozilla 계정)를 켜 두면 기기 사이에서 맞춰집니다. 사용자 사전은 설정에서 "Google Drive 연결"을 눌렀을 때만 본인 Drive의 앱 전용 숨김 폴더에 저장해 동기화합니다(선택, 기본 꺼짐).
 
 ■ 개인정보
 • 번역은 모두 브라우저 안에서 하며, 페이지 내용이나 방문 기록을 어디에도 보내지 않습니다.
-• 설정과 사용자 사전은 이 브라우저에만 저장됩니다.
+• 설정과 사용자 사전은 이 브라우저에 저장됩니다. 선택 기능인 Google Drive 동기화를 켠 경우에만 사용자 사전이 본인 Drive의 숨김 폴더(drive.appdata 범위만 사용, 다른 파일은 볼 수 없음)로 브라우저에서 직접 전송되며, 개발자는 받지 않습니다. 꺼져 있으면 외부 접속이 없습니다.
 • 최소 권한 원칙에 따라 기본적으로 어떤 사이트의 접근 권한도 요구하지 않습니다. 번역을 요청한 탭에서만 동작하며, "이 사이트는 항상 자동 번역"을 켠 사이트에 한해 그 사이트 권한을 따로 허용받습니다. 사이트나 임베드마다 권한을 허용하기 번거로운 경우 설정의 "모든 페이지 접근 허용"으로 모든 사이트 권한을 미리 허용할 수도 있고, 언제든 취소할 수 있습니다.
 • 다른 사이트의 iframe(임베드된 게시물 등)은 팝업에서 그 프레임 출처만 허용했을 때 번역하며, 자동 번역 사이트와 임베드 출처 권한은 설정의 "사이트 접근 권한"에서 함께 확인하고 취소할 수 있습니다.
 
@@ -65,7 +66,7 @@ Chrome 웹 스토어와 Firefox 애드온(AMO) 등록 화면에 그대로 붙여
 ### 요약 (한국어, 250자 이내)
 
 ```text
-일본어 웹 페이지를 한국어로 번역합니다. 규칙 기반 번역 엔진 hdTrans를 브라우저 안에서 실행하므로 페이지 내용을 외부로 보내지 않고, 인터넷 연결 없이도 번역합니다. 원문과 함께 표시, 사이트별 사용자 사전을 지원합니다.
+일본어 웹 페이지를 한국어로 번역합니다. 규칙 기반 번역 엔진 hdTrans를 브라우저 안에서 실행하므로 페이지 내용을 외부로 보내지 않고, 인터넷 연결 없이도 번역합니다. 원문과 함께 표시, 사이트별 사용자 사전을 지원하며 사전은 선택해서 본인 Google Drive로 동기화할 수 있습니다.
 ```
 
 ### 설명 (한국어)
@@ -83,13 +84,13 @@ Chrome 상세 설명과 같은 글을 쓰되, 사용 방법을 아래로 바꿉�
 ### Summary (English)
 
 ```text
-Translates Japanese web pages into Korean with the rule-based hdTrans engine running in your browser: page content never leaves your device, and it works offline. Can show the original alongside. Per-site user dictionaries.
+Translates Japanese web pages into Korean with the hdTrans engine in your browser: page content never leaves your device and translation works offline. Show the original alongside. User dictionaries, optionally synced to your own Google Drive.
 ```
 
 ### Description (English)
 
 ```text
-Translates Japanese web pages into Korean. Instead of an online AI service, it runs the rule-based translation engine hdTrans (WebAssembly) inside your browser: the text of the page is never sent anywhere, and translation works without an internet connection.
+Translates Japanese web pages into Korean. Instead of an online AI service, it runs the rule-based translation engine hdTrans (WebAssembly) inside your browser: the text of the page is never sent anywhere, and translation itself works without an internet connection.
 
 How to use
 • Right-click the page → "hdTrans로 번역하기" (translate page)
@@ -105,10 +106,11 @@ Features
 • Also translates image descriptions, tooltips and input placeholders.
 • Translates same-site iframes, and cross-site embeds once you allow that embed's origin. Frames marked translate="no" are left alone.
 • User dictionaries for names and terms, for all sites or for specific sites and URL patterns, with TSV import and export.
+• Sync: translation settings follow your browser account sync (Chrome: Google account, Firefox: Mozilla account) if you have it on. Optionally, "Connect Google Drive" in the settings keeps your dictionaries in sync across devices through a hidden app-data folder in your own Drive (off by default).
 
 Privacy
-• All translation happens in the browser. No page content, browsing history or other data is collected or transmitted.
-• Settings and dictionaries are stored only in this browser.
+• All translation happens in the browser. No page content or browsing history is collected or transmitted, and the developer receives no data.
+• Settings and dictionaries are stored in this browser. Only if you turn on the optional Google Drive sync are your dictionaries sent, straight from the browser, to a hidden app-data folder in your own Google Drive (drive.appdata scope only; it cannot see your other files). The developer receives nothing, and nothing connects to the internet while it is off.
 • By default no access to all websites is requested; the extension acts only on the tab you ask it to translate, plus the embed origins you allow one by one. The settings page offers a one-time "allow access to all pages" grant (also revocable) for people who do not want those prompts.
 
 The interface is in Korean. This is an unofficial extension built on hdTrans (https://github.com/sokcuri/hdTrans).
