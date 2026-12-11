@@ -9,8 +9,10 @@ Firefox 애드온(AMO)에 제출할 때 "Notes to Reviewer" 칸에 붙여 넣는
 **What it does.** Translates Japanese web pages into Korean on request (page action popup or context
 menu). Translation runs entirely inside the extension with the open-source hdTrans engine
 (https://github.com/sokcuri/hdTrans, AGPL-3.0-only) compiled to WebAssembly. No page text or other data
-leaves the browser, and nothing is fetched from the network: the engine and its dictionary are
-packaged in the extension (`hdtrans/`). The manifest declares `data_collection_permissions: none`.
+leaves the browser during translation, and nothing is fetched from the network for it: the engine and
+its dictionary are packaged in the extension (`hdtrans/`). The only network access is the optional Google
+Drive dictionary sync described under "Network access" below; it is off by default. The manifest declares
+`data_collection_permissions: required: ["none"]` (the developer receives no data; see below).
 
 **Permissions.** `activeTab` + `scripting`: the page script is injected only into the tab the user
 asks to translate (no host permissions are required). `optional_host_permissions` (`http://*/*`,
@@ -31,16 +33,49 @@ reads no cross-origin content and needs no additional permission. `contextMenus`
 translates the page or restores it once translated. When a translated page has unreadable embeds, that
 item's title mentions how many need permission; a second item is avoided because browsers would put
 both in a submenu.
-`storage`: settings, the user's own dictionaries and the embed origins the user allowed, stored locally.
+`storage`: the five translation settings in `storage.sync` (synced by the browser through the user's own Mozilla
+account only if they enabled Firefox Sync), and the user's dictionaries, allowed sites and embed origins in
+`storage.local`. The optional Drive access token is kept only in `storage.session` (memory).
+`identity`: used only by `browser.identity.launchWebAuthFlow` when the user clicks "Google Drive 연결" (connect
+Google Drive) on the settings page. `alarms`: schedules the optional Drive sync (every 30 minutes, and 30 seconds
+after a dictionary edit); no alarm exists while sync is off.
 Frames marked `translate="no"` or `.notranslate` are never translated, even when their origin is
 allowed.
+
+**Network access (optional feature only).** Off by default. Only after the user clicks "Google Drive 연결"
+on the settings page does the extension contact `accounts.google.com` (OAuth sign-in via
+`identity.launchWebAuthFlow`, implicit flow, public client ID, no secret), `www.googleapis.com` (Drive v3 REST) and
+`oauth2.googleapis.com` (token revocation on disconnect). The single scope is
+`https://www.googleapis.com/auth/drive.appdata`: the extension reads and writes one file, `hdtrans-sync.json`, containing the
+user's own dictionary rules in the app-private hidden folder of the user's Drive, and cannot see other files. No
+email/profile scope. Data goes directly from the browser to Google; there is no developer server, and the
+developer receives nothing. With the feature off there are no requests at all. No remote code is loaded: responses are
+parsed as JSON data only. The privacy policy (docs/privacy.md) documents this, including the Google API Services
+User Data Policy (Limited Use) statement.
+
+**Data collection declaration.** The manifest declares `data_collection_permissions: required: ["none"]` and no
+optional categories. Reasoning: the developer runs no server and receives no data; the only data that leaves the
+browser is the user's own dictionary rules (words they typed themselves, not website content or browsing activity),
+and only when the user explicitly connects their own Google account, to their own Drive app folder. The user starts
+it, can see it, and can stop it and delete the copy from the settings page. If you consider this transfer to the
+user's own cloud account a collection category that must be declared, please tell us which one (the closest seems to
+be `websiteContent`); we will add it as an optional permission requested when the user clicks "Google Drive 연결".
+
+**How to test.** Everything except Drive sync works offline with no account: install, open any Japanese page
+(any page or local HTML with Japanese text), use the page action popup or context menu to
+translate. Drive sync needs a Google account: Settings page (extension options) → "Google Drive 연결" → sign in and
+allow "See, create, and delete its own configuration data in your Google Drive" → the status shows the last sync time;
+add a dictionary entry and the file `hdtrans-sync.json` is updated within about a minute. Disconnect with "연결 해제"
+(optionally also deleting the Drive copy). If no Google account is available, the reviewer can skip this: the feature
+is optional and inert unless clicked. Translation settings sync needs Firefox Sync and only changes the browser's
+`storage.sync`.
 
 **Source code.** The uploaded source package builds the extension with `npm ci && npm run build:firefox`
 (Node.js 22+, npm 11, any OS); the result in `.output/firefox-mv3/` matches the submitted file
 byte for byte (checked with Node 24.18 / npm 11.16). See "Firefox 애드온(AMO) 제출용 소스" in README.md.
 
 - `hdtrans/hdtrans_engine.js`, `hdtrans/hdtrans_engine.wasm` are built from the hdTrans release tag
-  matching the `hdtrans` npm version (v0.8.1) by `scripts/build-engine.sh` with Emscripten 4.0.22 and
+  matching the `hdtrans` npm version (v0.9.9) by `scripts/build-engine.sh` with Emscripten 4.0.22 and
   `-sDYNAMIC_EXECUTION=0` (so the engine creates no code at run time, as extension CSPs require).
   The build is reproducible; `vendor/hdtrans/BUILD.txt` records the inputs.
 - `hdtrans/runtime.js`, `hdtrans/dicts.hdsnap` (dictionary data, ~36 MB) and `hdtrans/dicts.txt` are

@@ -1,4 +1,12 @@
 import { matchingRules, rulesToTsv, type DictRule } from '@/lib/dictionary';
+import {
+  clearAlarms,
+  createRuntimeEngine,
+  ensureAlarms,
+  onDictionaryChanged,
+  SYNC_ALARM,
+  SYNC_DEBOUNCE_ALARM,
+} from '@/lib/drive-sync-runtime';
 import { extensionFiles, lazyEngine } from '@/lib/engine';
 import { MENU_TOGGLE, menuTitleFor } from '@/lib/menu';
 import type {
@@ -17,6 +25,7 @@ import {
   dictRulesItem,
   frameOriginsItem,
   getSettings,
+  migrateLegacySettings,
   pendingSitesItem,
   updateSites,
 } from '@/lib/storage';
@@ -25,6 +34,10 @@ const OFFSCREEN_PATH = '/offscreen.html';
 const tabStates = new Map<number, PageState>();
 
 export default defineBackground(() => {
+  // Runs on every background start (install, update, browser start) so it also catches a first
+  // run that was cut short. Until then getSettings falls back to the old local value.
+  void migrateLegacySettings().catch(() => {});
+
   // Firefox for Android has no context menus or keyboard shortcuts; the popup still works.
   browser.runtime.onInstalled.addListener(() => {
     browser.contextMenus?.removeAll(() => {
@@ -102,6 +115,20 @@ export default defineBackground(() => {
       case 'ui-engine-info':
         callEngine({ type: 'info' }).then(sendResponse);
         return true;
+      case 'ui-drive-enable':
+        driveSync
+          .enable()
+          .then(ensureAlarms)
+          .then(() => sendResponse(undefined));
+        return true;
+      case 'ui-drive-sync-now':
+        driveSync.sync().then(() => sendResponse(undefined));
+        return true;
+      case 'ui-drive-disconnect':
+        clearAlarms()
+          .then(() => driveSync.disconnect(msg.deleteRemote))
+          .then(sendResponse);
+        return true;
     }
   });
 
@@ -137,8 +164,22 @@ export default defineBackground(() => {
 
   dictRulesItem.watch((rules) => {
     cachedRules = rules;
+    void onDictionaryChanged(rules);
+  });
+
+  // Drive sync runs from alarms so it survives the service worker sleeping. Each handler returns
+  // at once when sync is off, without touching the network.
+  void ensureAlarms();
+  browser.runtime.onStartup.addListener(() => {
+    void ensureAlarms();
+    void driveSync.sync();
+  });
+  browser.alarms.onAlarm.addListener(({ name }) => {
+    if (name === SYNC_ALARM || name === SYNC_DEBOUNCE_ALARM) void driveSync.sync();
   });
 });
+
+const driveSync = createRuntimeEngine();
 
 let cachedRules: DictRule[] | undefined;
 

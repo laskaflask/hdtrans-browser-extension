@@ -1,18 +1,43 @@
 # 개인정보처리방침 (Privacy Policy)
 
-hdTrans 일본어 번역 브라우저 확장 프로그램 · 시행일 2026년 10월 23일
+hdTrans 일본어 번역 브라우저 확장 프로그램 · 시행일 2026년 12월 11일
 
 ## 한국어
 
-이 확장 프로그램은 개인정보를 수집하지 않습니다.
+이 확장 프로그램은 개발자가 개인정보를 수집하지 않습니다. 개발자 서버는 없으며, 어떤 데이터도 개발자에게 전달되지 않습니다.
 
 - **번역**: 사용자가 번역을 요청한 탭의 글자를 읽어, 확장 프로그램에 포함된 번역 엔진(hdTrans)으로 브라우저 안에서
   번역합니다. 페이지 내용, 주소, 방문 기록은 어떤 서버로도 보내지 않으며 개발자도 받지 않습니다.
-- **저장하는 정보**: 사용자가 정한 설정과 직접 만든 사용자 사전만 이 브라우저의 확장 프로그램 저장소(`storage.local`)에
-  저장합니다. 이 정보는 기기 밖으로 나가지 않으며, 확장 프로그램을 지우면 함께 지워집니다.
-- **네트워크**: 확장 프로그램은 자신의 패키지에 든 파일(번역 엔진과 사전)만 읽으며, 외부 서버에 접속하지 않습니다.
+- **저장하는 정보**:
+  - 번역 설정 5가지(말투, 속성 번역, 변경 감시, 진행 표시, 원문 함께 표시)는 브라우저의 동기화 저장소(`storage.sync`)에
+    저장합니다. 사용자가 브라우저의 계정 동기화(Chrome은 Google 계정, Firefox는 Mozilla 계정)를 켜 두었다면 브라우저가
+    이 값을 사용자의 기기 사이에서 동기화합니다. 이 동기화는 브라우저가 하는 일이며 개발자 서버를 거치지 않습니다.
+    계정 동기화를 꺼 두면 이 기기에만 남습니다.
+  - 자동 번역 사이트 목록, 허용한 임베드 출처, 사용자가 직접 만든 사용자 사전은 이 브라우저의 확장 프로그램 저장소
+    (`storage.local`)에만 저장하며 기기 밖으로 나가지 않습니다(아래 "Google Drive 사전 동기화"를 켠 경우의 사전 제외).
+  - 확장 프로그램을 지우면 이 정보도 함께 지워집니다. 브라우저 계정 동기화에 올라간 설정 값은 브라우저의 동기화 설정에서 관리합니다.
+- **Google Drive 사전 동기화 (선택, 기본 꺼짐)**: 사용자가 설정 페이지에서 "Google Drive 연결"을 직접 눌렀을 때만 켜집니다.
+  - 켜면 사용자 사전을 사용자 본인의 Google Drive 안의 앱 전용 숨김 폴더(appDataFolder)에 파일 하나(`hdtrans-sync.json`)로
+    저장하고 읽어서 기기 사이에서 동기화합니다. 주기(30분)와 사전을 고친 직후에 동기화하며, 이를 위해 `alarms` 권한을 씁니다.
+  - 요청하는 Google OAuth 범위는 `https://www.googleapis.com/auth/drive.appdata` 하나뿐입니다. 이 확장 프로그램이 만든 숨김 폴더만
+    볼 수 있고, 사용자의 다른 Drive 파일은 보거나 바꿀 수 없습니다. 이메일 주소나 프로필 정보 범위는 요청하지 않습니다.
+  - 데이터는 사용자의 브라우저에서 Google API로 직접 전송되며, 개발자 서버를 거치지 않고 개발자는 받지 않습니다. 액세스 토큰은
+    메모리 전용 저장소(`storage.session`)에만 두며 디스크에 쓰지 않습니다. 로그인 창은 브라우저의 `identity` 권한으로 엽니다.
+  - 켜져 있을 때만 `accounts.google.com`(로그인), `www.googleapis.com`(Drive), `oauth2.googleapis.com`(연결 해제 시 토큰 폐기)에
+    접속합니다. 꺼져 있으면 이 확장 프로그램은 네트워크 요청을 하지 않습니다.
+  - 연결을 해제하면 토큰을 폐기하고 동기화를 멈추며, 원하면 Drive에 있는 사본도 지웁니다. Google 계정의
+    "서드 파티 앱 및 서비스"(https://myaccount.google.com/connections)에서도 언제든 권한을 거둘 수 있습니다.
+  - 이 확장 프로그램의 Google API 정보 사용은 Limited Use 요구사항을 포함해
+    [Google API 서비스 사용자 데이터 정책](https://developers.google.com/terms/api-services-user-data-policy)을 준수합니다
+    (hdTrans's use and transfer to any other app of information received from Google APIs will adhere to Google API Services
+    User Data Policy, including the Limited Use requirements).
+    Google API로 받은 정보는 사용자 사전을 동기화하는 기능을 제공하는 데만 쓰며, 광고에 쓰거나 제3자에게 전송·판매하지 않고,
+    사람이 읽지 않습니다(개발자는 아예 받지 않습니다).
+- **네트워크**: 번역할 때 확장 프로그램은 자신의 패키지에 든 파일(번역 엔진과 사전)만 읽으며 외부 서버에 접속하지 않습니다.
+  외부 접속은 위의 Google Drive 사전 동기화를 사용자가 켠 경우에만 일어납니다.
 - **분석·광고**: 사용 통계, 오류 보고, 광고, 추적 도구를 쓰지 않습니다.
-- **제3자 제공**: 수집하는 정보가 없으므로 판매하거나 제3자에게 제공하는 정보도 없습니다.
+- **제3자 제공**: 개발자가 수집하는 정보가 없으므로 판매하거나 제3자에게 제공하는 정보도 없습니다. 사용자가 켠 동기화가 쓰는
+  Google(Drive)과 브라우저 계정 동기화(Google·Mozilla)는 사용자와 해당 회사 사이의 서비스이며 각 회사의 개인정보 정책을 따릅니다.
 - **권한**: 최소 권한 원칙에 따라 기본적으로 어떤 사이트의 접근 권한도 요구하지 않습니다. 우클릭 메뉴, 툴바(주소창) 아이콘, 단축키로 번역을
   요청한 탭에만 일시적으로 접근합니다. 사용자가 팝업에서 "이 사이트는 항상 자동 번역"을 켠 사이트에 한해서만 그
   사이트(와 하위 사이트)에 대한 접근 권한을 브라우저에 요청하며, 허용하면 그 사이트를 열 때 자동으로 번역합니다. 이
@@ -26,22 +51,55 @@ hdTrans 일본어 번역 브라우저 확장 프로그램 · 시행일 2026년 1
   켭니다. 이 권한도 설정에서 언제든 취소할 수 있습니다. 페이지에 표시되는 임베드 안내는 이미 주입된 번역 스크립트가
   그리는 것으로, 별도의 접근 권한을 쓰지 않습니다.
 
-이 방침이 바뀌면 이 문서와 저장소의 변경 기록에 남깁니다. 문의는
+이 방침이 바뀌면 이 문서와 저장소의 변경 기록에 남깁니다.
+
+**변경 내역**: 2026년 12월 11일 — 번역 설정의 브라우저 계정 동기화(`storage.sync`), 선택 기능인 Google Drive 사전 동기화,
+새 권한 `identity`·`alarms`, 선택 기능이 켜졌을 때의 네트워크 접속을 추가했습니다. (이전: 2026년 10월 23일, 외부 접속 없음)
+
+ 문의는
 [GitHub 이슈](https://github.com/laskaflask/hdtrans-browser-extension/issues)로 받습니다.
 
 ## English
 
-This extension does not collect personal data.
+The developer does not collect personal data through this extension. There is no developer server, and no data is sent to the developer.
 
 - **Translation**: When you ask it to translate a tab, it reads that page's text and translates it inside your
   browser with the bundled hdTrans engine. Page content, addresses and browsing history are never sent to any server,
   and the developer never receives them.
-- **Stored data**: Only your settings and the user dictionaries you create are stored, in the extension's local
-  storage (`storage.local`) in this browser. They never leave your device and are removed with the extension.
-- **Network**: The extension only reads files packaged with it (the engine and dictionary). It does not connect to
-  any server.
+- **Stored data**:
+  - The five translation settings (speech style, attribute translation, change watching, progress display, show
+    original alongside) are stored in the browser's sync storage (`storage.sync`). If you have turned on your browser's
+    account sync (Chrome: Google account, Firefox: Mozilla account), the browser syncs these values between your
+    devices. That sync is done by the browser and does not pass through any developer server. With browser sync off they
+    stay on this device.
+  - The list of automatically translated sites, the embed origins you allowed and the user dictionaries you create are
+    stored only in the extension's local storage (`storage.local`) in this browser and do not leave the device (except
+    the dictionaries if you turn on "Google Drive dictionary sync" below).
+  - All of it is removed with the extension. Settings already in browser account sync are managed in the browser's sync settings.
+- **Google Drive dictionary sync (optional, off by default)**: Turned on only when you click "Connect Google Drive"
+  on the settings page.
+  - When on, your user dictionaries are saved to, and read from, a single file (`hdtrans-sync.json`) in the hidden
+    app-data folder (appDataFolder) of your own Google Drive, to keep your devices in sync. It syncs periodically
+    (every 30 minutes) and shortly after you edit a dictionary, using the `alarms` permission.
+  - The only Google OAuth scope requested is `https://www.googleapis.com/auth/drive.appdata`. The extension can see only
+    the hidden folder it created and cannot view or change any of your other Drive files. No email or profile scope is requested.
+  - Data goes from your browser directly to Google's APIs; it does not pass through any developer server and the
+    developer does not receive it. The access token is kept only in memory-only storage (`storage.session`) and is never
+    written to disk. The sign-in window is opened with the browser's `identity` permission.
+  - Only while it is on does the extension connect to `accounts.google.com` (sign-in), `www.googleapis.com` (Drive) and
+    `oauth2.googleapis.com` (revoking the token when you disconnect). While it is off, the extension makes no network requests.
+  - When you disconnect, the token is revoked, syncing stops, and, if you choose, the copy in Drive is deleted. You can
+    also withdraw access at any time under "Third-party apps & services" in your Google Account (https://myaccount.google.com/connections).
+  - hdTrans's use and transfer to any other app of information received from Google APIs will adhere to the
+    [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy),
+    including the Limited Use requirements. Information received from Google APIs is used only to provide the dictionary
+    sync feature; it is not used for advertising, not transferred or sold to third parties, and not read by humans
+    (the developer never receives it at all).
+- **Network**: For translation, the extension only reads files packaged with it (the engine and dictionary) and does not
+  connect to any server. Outside connections happen only if you turn on the Google Drive dictionary sync above.
 - **Analytics and ads**: No usage statistics, crash reporting, advertising or tracking.
-- **Third parties**: As nothing is collected, nothing is sold or shared.
+- **Third parties**: The developer collects nothing, so nothing is sold or shared. Google (Drive) used by sync you turn on,
+  and browser account sync (Google, Mozilla), are services between you and those companies and follow their privacy policies.
 - **Permissions**: By default no access to all websites is requested. The extension gets temporary access only to
   the tab you ask to translate (context menu, toolbar or address bar icon, keyboard shortcut). Only for a site where
   you turn on "always translate this site" in the popup does it ask the browser for access to that site (and its
@@ -57,5 +115,11 @@ This extension does not collect personal data.
   permission in the settings as well. The embed notice shown on a page is drawn by the translation script that is
   already running there and uses no additional access.
 
-Changes to this policy are recorded in this document and the repository history. Questions:
+Changes to this policy are recorded in this document and the repository history.
+
+**Change log**: December 11, 2026 — added browser account sync of translation settings (`storage.sync`), the optional
+Google Drive dictionary sync, the new permissions `identity` and `alarms`, and the network access made only when that option is on.
+(Previously, October 23, 2026: no outside connections.)
+
+ Questions:
 [GitHub issues](https://github.com/laskaflask/hdtrans-browser-extension/issues).

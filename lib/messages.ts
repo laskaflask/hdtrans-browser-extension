@@ -67,4 +67,13 @@ export type UiRequest =
   | { type: 'ui-translate-tab'; tabId: number; action: 'translate-page' | 'restore-page' | 'toggle-page' }
   | { type: 'ui-translate-frames'; tabId: number }
   | { type: 'ui-check-userdict'; userDict: string }
-  | { type: 'ui-engine-info' };
+  | { type: 'ui-engine-info' }
+  /** Drive sync: after the settings page logged in (token stored), turn sync on and sync. */
+  | { type: 'ui-drive-enable' }
+  | { type: 'ui-drive-sync-now' }
+  | { type: 'ui-drive-disconnect'; deleteRemote: boolean };
+
+export interface DriveDisconnectResponse {
+  remoteDeleted: boolean;
+  error?: string;
+}
