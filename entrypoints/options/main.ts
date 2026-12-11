@@ -13,7 +13,6 @@ import {
   type DictRule,
   type MatchType,
 } from '@/lib/dictionary';
-import * as drive from '@/lib/drive';
 import type { EngineResponse, UiRequest } from '@/lib/messages';
 import { ALL_ORIGINS, sitePatterns } from '@/lib/sites';
 import {
@@ -674,30 +673,5 @@ async function main(): Promise<void> {
   engineInfo = info.info ? `엔진 ${info.info.version} · 사전 ${info.info.dictionaryVersion}` : `엔진 오류: ${info.error}`;
   version.textContent = engineInfo;
 }
-
-// SPIKE: Drive appDataFolder round trip, run from DevTools: await hdtransDriveSpike({ loopback: false })
-(globalThis as Record<string, unknown>).hdtransDriveSpike = async ({ loopback = false } = {}) => {
-  const log: unknown[] = [];
-  const base = browser.identity.getRedirectURL();
-  const redirectUrl = loopback ? drive.loopbackRedirectUrl(base) : base;
-  log.push({ redirectUrl });
-  const { token, expiresAt } = await drive.getAccessToken({ interactive: true, redirectUrl });
-  log.push({ token: `${token.slice(0, 8)}…`, expiresAt: new Date(expiresAt).toISOString() });
-  const name = 'hdtrans-spike.json';
-  const existing = await drive.findFile(token, name);
-  log.push({ existing });
-  const content = JSON.stringify({ spike: true, at: new Date().toISOString(), text: '日本語 → 한국어' });
-  const written = await drive.writeFile(token, name, content, existing?.id);
-  log.push({ written });
-  const back = await drive.readFile(token, written.id);
-  log.push({ back, same: back === content });
-  try {
-    const silent = await drive.getAccessToken({ interactive: false, redirectUrl });
-    log.push({ silentRenew: `${silent.token.slice(0, 8)}…` });
-  } catch (error) {
-    log.push({ silentRenewError: String(error) });
-  }
-  return log;
-};
 
 void main();

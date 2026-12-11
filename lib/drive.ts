@@ -31,13 +31,6 @@ export class DriveError extends Error {
   }
 }
 
-/** Firefox accepts the loopback form of its redirect URL from version 86; some providers
- *  refuse the extensions.allizom.org domain getRedirectURL() returns. */
-export function loopbackRedirectUrl(redirectUrl: string): string {
-  const sub = new URL(redirectUrl).hostname.split('.')[0];
-  return `http://127.0.0.1/mozoauth2/${sub}`;
-}
-
 export interface TokenOptions {
   interactive: boolean;
   /** Overrides the redirect URL (defaults to identity.getRedirectURL()). */
@@ -133,4 +126,9 @@ export async function writeFile(token: string, name: string, content: string, id
 
 export async function deleteFile(token: string, id: string): Promise<void> {
   await request(token, `${API}/files/${id}`, { method: 'DELETE' });
+}
+
+/** Revokes the grant behind an access token (used when sync is switched off). */
+export async function revokeToken(token: string): Promise<void> {
+  await fetch(`https://oauth2.googleapis.com/revoke?${new URLSearchParams({ token })}`, { method: 'POST' });
 }

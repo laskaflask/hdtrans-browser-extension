@@ -12,11 +12,12 @@ const ENGINE_FILES = [
   ...['LICENSE', 'NOTICE', 'THIRD-PARTY-NOTICES.txt'].map((file) => resolve(hdtransDist, '..', file)),
 ];
 // The license and notices go with every build (AGPL, and the notices of bundled software).
-// The Chrome Web Store item's public key. Development builds (HDTRANS_DEV_KEY=1) carry it so an
-// unpacked install has the store ID, which the Google OAuth redirect URL depends on. Store
-// packages must not include it.
-const CHROME_STORE_KEY =
-  'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsShn9C5NDge7HiS5f/XtlOMvOGFLnrvPuH10uzxT8T6woQtfQe0I9nsxn7HkNNxxSLzftnJLhTI4E/rn96vi641XdXJWEuvrXAOZYJdSURFHok168CgTLgT7fyZM6k+VOwGrT9vyjKg1I01fU2xoZdNi0xoQhDA/vXt3JHw/aIOxNVI4BKoKWIfRlC6Oc8qMxD1fEM+FrnFxCH7+qmF+fHYuU9f+Y1bsuqCEtW/fNaM+aOcTQ+CMzs5lcSfx+uIKFZknPxKF6yXqZApFXTCn1k6PCWUdmgpvpwIlVfA79XqESZE8sBuZ+kqu0OKidv0Rw9gxEIv8tdZvAKPrU9wvjwIDAQAB';
+// A development-only public key (HDTRANS_DEV_KEY=1) so an unpacked install keeps one ID,
+// ajaccagondgdoomejndebnniogciomon, whose Google OAuth redirect URL is registered. It is not the
+// store item's key: with the store ID, Chrome sync or the updater replaced the unpacked copy with
+// the store version. Store packages must not include any key.
+const CHROME_DEV_KEY =
+  'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAi6beLFCGy4ej3SxENkDr+v3KPXYTbXZ3NxzEOjOn26lr4QLuZJlNKbZUvp05jR6W/QUjAZG8Jc2Q/IQvbzZMFCd4aTw3v1seVdnU6aI2B29Bwpf9ZZyC3yunhZ0qTL7+7xzcPVqwBDGQGlBenCGMk5ZHncEYHaIAVtth7IKQllazw90AiZwLey6Gl2kQ7kniDXvqZZgNFN+iXbRbJ+FLuATZC5ODi+Z5q1kJjE0z5xl/tQLsKxv/t++Wlvx5n6crymRghXkKh88FQEke0GdhZcvaZpveon3qQAj/cd1rwa2BoLjxl5BA/mbQRHNxdrHLEgKX/UPYAC+8RTrWB7USywIDAQAB';
 
 const LICENSE_FILES = [
   { absoluteSrc: resolve(import.meta.dirname, 'LICENSE'), relativeDest: 'LICENSE.txt' },
@@ -30,7 +31,7 @@ export default defineConfig({
     name: 'hdTrans 일본어 번역',
     description: 'hdTrans WebAssembly 엔진으로 일본어 웹 페이지를 한국어로 번역합니다. 번역은 모두 브라우저 안에서 합니다.',
     // Chrome hosts the engine in an offscreen document; Firefox in its background page.
-    permissions: ['contextMenus', 'storage', 'activeTab', 'scripting', 'identity', ...(browser === 'firefox' ? [] : ['offscreen'])],
+    permissions: ['contextMenus', 'storage', 'activeTab', 'scripting', 'identity', 'alarms', ...(browser === 'firefox' ? [] : ['offscreen'])],
     // Nothing is asked at install. Sites the user chooses to translate automatically are requested one by one.
     optional_host_permissions: ['http://*/*', 'https://*/*'],
     content_security_policy: {
@@ -42,7 +43,7 @@ export default defineConfig({
         description: '페이지 번역 / 원래대로',
       },
     },
-    ...(browser !== 'firefox' && process.env.HDTRANS_DEV_KEY && { key: CHROME_STORE_KEY }),
+    ...(browser !== 'firefox' && process.env.HDTRANS_DEV_KEY && { key: CHROME_DEV_KEY }),
     ...(browser === 'firefox' && {
       page_action: {
         show_matches: ['http://*/*', 'https://*/*', 'file://*/*'],
