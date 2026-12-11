@@ -31,16 +31,25 @@ export class DriveError extends Error {
   }
 }
 
+/** The redirect URL registered with the Google OAuth client. Firefox's getRedirectURL() is on
+ *  extensions.allizom.org, and Google's consent screen then names "allizom.org" instead of the app;
+ *  the loopback form Firefox also accepts (86+) shows the app name. Chrome's chromiumapp.org URL is fine. */
+export function oauthRedirectUrl(): string {
+  const url = browser.identity.getRedirectURL();
+  if (!import.meta.env.FIREFOX) return url;
+  return `http://127.0.0.1/mozoauth2/${new URL(url).hostname.split('.')[0]}`;
+}
+
 export interface TokenOptions {
   interactive: boolean;
-  /** Overrides the redirect URL (defaults to identity.getRedirectURL()). */
+  /** Overrides the redirect URL (defaults to oauthRedirectUrl()). */
   redirectUrl?: string;
 }
 
 /** Runs the implicit OAuth flow. With interactive false it only succeeds when Google can answer
  *  without showing anything (prompt=none), which is how an expired token is renewed. */
 export async function getAccessToken({ interactive, redirectUrl }: TokenOptions): Promise<AccessToken> {
-  const redirect = redirectUrl ?? browser.identity.getRedirectURL();
+  const redirect = redirectUrl ?? oauthRedirectUrl();
   const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
   url.search = new URLSearchParams({
     client_id: GOOGLE_CLIENT_ID,
