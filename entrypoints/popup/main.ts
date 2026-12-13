@@ -3,8 +3,30 @@ import './style.css';
 import { h } from '@/lib/dom';
 import { matchingRules, MATCH_TYPE_LABELS } from '@/lib/dictionary';
 import type { ContentStatus, UiRequest } from '@/lib/messages';
-import { ALL_ORIGINS, matchSites, originPattern, siteKey, sitePatterns } from '@/lib/sites';
-import { autoSitesItem, dictRulesItem, getSettings, pendingSitesItem, settingsItem, updateSites } from '@/lib/storage';
+import { scopeOptions } from '@/lib/scope';
+import { scopeLabel } from '@/lib/site-labels';
+import {
+  autoSiteState,
+  disableHost,
+  enableScope,
+  matchRules,
+  originPattern,
+  removeRules,
+  samePending,
+  sameRule,
+  siteKey,
+  sitePatterns,
+  type PendingScope,
+  type SiteRule,
+} from '@/lib/sites';
+import {
+  applyAutoSitesChange,
+  dictRulesItem,
+  getAutoSites,
+  getSettings,
+  settingsItem,
+  updatePending,
+} from '@/lib/storage';
 
 const app = document.getElementById('app')!;
 /** When the embed notice opens the popup as a tab, it names the tab to act on. */
@@ -53,23 +75,28 @@ function openOptions(params = ''): void {
   window.close();
 }
 
-/** The chosen site that translates this address automatically (it may be a parent site of the
- *  page's own): chosen, and the browser still lets us in. */
-async function autoSiteFor(url: string): Promise<string | null> {
-  for (const site of matchSites(await autoSitesItem.getValue(), url)) {
-    if (await browser.permissions.contains({ origins: sitePatterns(site) })) return site;
-  }
-  return null;
+interface AutoCover {
+  /** The narrowest chosen rule covering this page, which may be a parent domain of its own. */
+  rule: SiteRule;
+  /** A narrower exclusion keeps this page from translating automatically. */
+  excluded: boolean;
+  /** The browser still grants the chosen rule's host permission. */
+  permitted: boolean;
 }
 
-/** Stops translating this address automatically: every chosen site covering it, parents too. */
+/** How automatic translation applies to this address, with the browser's current permission. */
+async function autoCoverFor(url: string): Promise<AutoCover | null> {
+  const state = autoSiteState(await getAutoSites(), url);
+  if (!state) return null;
+  const permitted = await browser.permissions.contains({ origins: sitePatterns(state.rule) });
+  return { ...state, permitted };
+}
+
+/** Turns the whole site off: every chosen rule covering this address, parents too. This is the
+ *  explicit option next to the switch, which only turns this host off. */
 async function stopAutoSites(url: string): Promise<void> {
-  const sites = matchSites(await autoSitesItem.getValue(), url);
-  await updateSites(autoSitesItem, (all) => all.filter((s) => !sites.includes(s)));
-  const broad = await browser.permissions.contains({ origins: ALL_ORIGINS }).catch(() => false);
-  if (!broad) {
-    for (const site of sites) await browser.permissions.remove({ origins: sitePatterns(site) }).catch(() => {});
-  }
+  const sites = await getAutoSites();
+  await applyAutoSitesChange(removeRules(sites, matchRules(sites.rules, url)));
 }
 
 async function render(): Promise<void> {
@@ -87,7 +114,14 @@ async function render(): Promise<void> {
   const rules = matchingRules(await dictRulesItem.getValue(), url);
   const settings = await getSettings();
   const site = siteKey(url);
-  let autoSite = site ? await autoSiteFor(url) : null;
+  const scopes = site ? scopeOptions(url) : [];
+  let cover = site ? await autoCoverFor(url) : null;
+  let autoRule = cover && cover.permitted && !cover.excluded ? cover.rule : null;
+  const coveringRule = cover?.rule;
+  let scope: SiteRule | undefined =
+    coveringRule && scopes.some((option) => sameRule(option.rule, coveringRule))
+      ? coveringRule
+      : (scopes.find((option) => option.rule.key === site && option.rule.subdomains)?.rule ?? scopes[0]?.rule);
   let missingFrames: string[] = [];
   let timer: ReturnType<typeof setInterval> | undefined;
 
@@ -202,33 +236,41 @@ async function render(): Promise<void> {
               h('input', {
                 type: 'checkbox',
                 role: 'switch',
-                checked: !!autoSite,
+                checked: !!autoRule,
                 onchange: async (e: Event) => {
                   const input = e.target as HTMLInputElement;
-                  const on = input.checked;
-                  // The browser takes a permission request only straight from the user's click, so
-                  // it goes first, before anything is awaited.
-                  const request = on ? browser.permissions.request({ origins: sitePatterns(site) }) : undefined;
-                  if (on) {
+                  if (input.checked) {
+                    const chosen = scope;
+                    if (!chosen) {
+                      input.checked = false;
+                      return;
+                    }
+                    // The browser takes a permission request only straight from the user's click, so
+                    // it goes first, before anything is awaited.
+                    const request = browser.permissions.request({ origins: sitePatterns(chosen) }).catch(() => false);
                     // Pending until answered: the prompt can close this popup, and then the background
-                    // saves the site once the browser grants it.
-                    await updateSites(pendingSitesItem, (sites) => [...sites, site]);
-                    const granted = await request!.catch(() => false);
-                    await updateSites(pendingSitesItem, (sites) => sites.filter((s) => s !== site));
+                    // applies the scope once the browser grants it.
+                    const pending: PendingScope = { scope: chosen, host: site };
+                    await updatePending((all) => [...all.filter((p) => !samePending(p, pending)), pending]);
+                    const granted = await request;
+                    // Saved before the request stops pending, so the background never takes the
+                    // granted origins for an embed's.
+                    if (granted) await applyAutoSitesChange(enableScope(await getAutoSites(), chosen, site));
+                    await updatePending((all) => all.filter((p) => !samePending(p, pending)));
                     if (!granted) {
                       input.checked = false;
                       return;
                     }
-                    await updateSites(autoSitesItem, (sites) => [...sites, site]);
-                    autoSite = site;
-                    if (tabId && status.state === 'original') {
-                      status = await act(tabId, 'translate-page');
-                      await refreshFrames();
-                      poll();
-                    }
                   } else {
-                    await stopAutoSites(url);
-                    autoSite = null;
+                    // Only this host: a broader rule covering it keeps translating its other hosts.
+                    await applyAutoSitesChange(disableHost(await getAutoSites(), site));
+                  }
+                  cover = await autoCoverFor(url);
+                  autoRule = cover && cover.permitted && !cover.excluded ? cover.rule : null;
+                  if (autoRule && tabId && status.state === 'original') {
+                    status = await act(tabId, 'translate-page');
+                    await refreshFrames();
+                    poll();
                   }
                   draw();
                 },
@@ -236,15 +278,56 @@ async function render(): Promise<void> {
               h('span', { class: 'track' }),
               '이 사이트는 항상 자동 번역',
             ),
+            !autoRule && scopes.length
+              ? h(
+                  'label',
+                  { class: 'scope' },
+                  '자동 번역 범위',
+                  h(
+                    'select',
+                    {
+                      onchange: (e: Event) => {
+                        scope = scopes[Number((e.target as HTMLSelectElement).value)]?.rule;
+                      },
+                    },
+                    scopes.map((option, index) =>
+                      h(
+                        'option',
+                        { value: String(index), selected: !!scope && sameRule(option.rule, scope) },
+                        option.label,
+                      ),
+                    ),
+                  ),
+                )
+              : '',
             h(
               'div',
               { class: 'muted' },
-              autoSite
-                ? `${autoSite} 및 하위 사이트를 열면 자동으로 번역합니다.`
-                : status.state === 'original'
-                  ? ''
-                  : '켜면 이 사이트에서만 접근 권한을 요청합니다.',
+              autoRule
+                ? autoRule.key === site
+                  ? `자동 번역 범위: ${scopeLabel(autoRule)}`
+                  : `자동 번역 범위: ${scopeLabel(autoRule)}. 끄면 ${site}만 제외합니다.`
+                : cover?.excluded
+                  ? `${site} 페이지는 자동 번역에서 제외되어 있습니다.`
+                  : status.state === 'original'
+                    ? ''
+                    : '켜면 선택한 범위의 접근 권한을 요청합니다.',
             ),
+            cover?.permitted && cover.rule.key !== site
+              ? h(
+                  'a',
+                  {
+                    class: 'turn-off',
+                    onclick: async () => {
+                      await stopAutoSites(url);
+                      cover = null;
+                      autoRule = null;
+                      draw();
+                    },
+                  },
+                  `${cover.rule.key} 사이트 자동 번역 끄기`,
+                )
+              : '',
           )
         : '',
       h('div', {}, h('div', { class: 'muted' }, `이 페이지에 적용되는 사전 ${rules.length}개`)),

@@ -17,15 +17,20 @@ import type { EngineResponse, UiRequest } from '@/lib/messages';
 import type { DriveSyncState } from '@/lib/drive-sync';
 import { connectDrive, disconnectDrive, syncDriveNow } from '@/lib/drive-sync-runtime';
 import { formatSyncTime, mergeForSave, pickSelection, planRemoteChange } from '@/lib/options-sync';
-import { ALL_ORIGINS, sitePatterns } from '@/lib/sites';
+import { ruleLabel } from '@/lib/site-labels';
+import { ALL_ORIGINS, pruneExceptions, removeRules, sitePatterns, type SiteRule } from '@/lib/sites';
 import {
+  applyAutoSitesChange,
+  autoSiteExceptionsItem,
   autoSitesItem,
   dictRulesItem,
   driveSyncStateItem,
   frameOriginsItem,
+  getAutoSites,
   getSettings,
+  saveAutoSites,
   settingsItem,
-  updateSites,
+  updateList,
   type Settings,
 } from '@/lib/storage';
 
@@ -156,26 +161,35 @@ function hostOf(pattern: string): string {
   }
 }
 
-/** A site or embed origin the browser lets the extension read, with a way to revoke it. */
-function permissionRow(label: string, kind: string, action: string, revoke: () => Promise<void>): HTMLElement {
+/** A site, exclusion or embed origin the extension tracks, with a way to undo it. */
+function permissionRow(
+  label: string,
+  kind: string,
+  action: string,
+  revoke: () => Promise<void>,
+  danger = true,
+): HTMLElement {
   return h(
     'div',
     { class: 'row' },
     h('span', { class: 'grow' }, label, h('span', { class: 'muted' }, ` · ${kind}`)),
-    h('button', { class: 'small danger', onclick: () => void revoke() }, action),
+    h('button', { class: `small${danger ? ' danger' : ''}`, onclick: () => void revoke() }, action),
   );
 }
 
 /** Lists the host permissions granted per site (automatic translation) or per embed origin,
- *  and offers the optional all-sites exception at the bottom. */
+ *  the automatic-translation exclusions, and offers the optional all-sites exception at the bottom. */
 async function renderSiteAccess(): Promise<void> {
   const broad = await browser.permissions.contains({ origins: ALL_ORIGINS }).catch(() => false);
-  const autoSites = await autoSitesItem.getValue();
-  const keptSites: string[] = [];
-  for (const site of autoSites) {
-    if (await browser.permissions.contains({ origins: sitePatterns(site) })) keptSites.push(site);
+  const { rules: autoSites, exceptions: autoExceptions } = await getAutoSites();
+  const keptSites: SiteRule[] = [];
+  for (const rule of autoSites) {
+    if (await browser.permissions.contains({ origins: sitePatterns(rule) })) keptSites.push(rule);
   }
-  if (keptSites.length !== autoSites.length) await autoSitesItem.setValue(keptSites);
+  const keptExceptions = pruneExceptions(keptSites, autoExceptions);
+  if (keptSites.length !== autoSites.length || keptExceptions.length !== autoExceptions.length) {
+    await saveAutoSites({ rules: keptSites, exceptions: keptExceptions });
+  }
 
   const savedOrigins = await frameOriginsItem.getValue();
   const keptOrigins: string[] = [];
@@ -187,19 +201,31 @@ async function renderSiteAccess(): Promise<void> {
   }
 
   const rows: HTMLElement[] = [
-    ...keptSites.map((site) =>
-      permissionRow(site, '자동 번역', '자동 번역 끄기', async () => {
-        await updateSites(autoSitesItem, (sites) => sites.filter((s) => s !== site));
-        if (!broad) await browser.permissions.remove({ origins: sitePatterns(site) }).catch(() => false);
+    ...keptSites.map((rule) =>
+      permissionRow(ruleLabel(rule), '자동 번역', '자동 번역 끄기', async () => {
+        await applyAutoSitesChange(removeRules(await getAutoSites(), [rule]));
         await renderSiteAccess();
       }),
+    ),
+    ...keptExceptions.map((host) =>
+      permissionRow(
+        host,
+        '자동 번역 제외',
+        '제외 해제',
+        async () => {
+          const sites = await getAutoSites();
+          await saveAutoSites({ ...sites, exceptions: sites.exceptions.filter((h) => h !== host) });
+          await renderSiteAccess();
+        },
+        false,
+      ),
     ),
     ...(broad
       ? []
       : keptOrigins.map((pattern) =>
           permissionRow(hostOf(pattern), '임베드', '권한 취소', async () => {
             await browser.permissions.remove({ origins: [pattern] }).catch(() => false);
-            await frameOriginsItem.setValue((await frameOriginsItem.getValue()).filter((p) => p !== pattern));
+            await updateList(frameOriginsItem, (patterns) => patterns.filter((p) => p !== pattern));
             await renderSiteAccess();
           }),
         )),
@@ -210,7 +236,7 @@ async function renderSiteAccess(): Promise<void> {
     h(
       'div',
       { class: 'muted' },
-      'hdTrans는 최소 권한 원칙에 따라 기본적으로 어떤 사이트의 접근 권한도 요구하지 않으며, 번역을 요청한 탭에서만 일시적으로 동작합니다. 사이트별 자동 번역이나 외부 임베드(iframe) 번역을 위해 직접 허용한 권한만 아래에 표시되며, 언제든 취소할 수 있습니다.',
+      'hdTrans는 최소 권한 원칙에 따라 기본적으로 어떤 사이트의 접근 권한도 요구하지 않으며, 번역을 요청한 탭에서만 일시적으로 동작합니다. 사이트별 자동 번역이나 외부 임베드(iframe) 번역을 위해 직접 허용한 권한만 아래에 표시되며, 언제든 취소할 수 있습니다. 자동 번역에서 제외한 하위 사이트는 접근 권한을 취소하지 않고 번역만 건너뜁니다.',
     ),
     h(
       'div',
@@ -873,6 +899,7 @@ async function main(): Promise<void> {
   void renderSiteAccess();
   // A permission granted or taken back in the browser updates the stored lists from the background.
   autoSitesItem.watch(() => void renderSiteAccess());
+  autoSiteExceptionsItem.watch(() => void renderSiteAccess());
   frameOriginsItem.watch(() => void renderSiteAccess());
   browser.permissions.onAdded.addListener(() => void renderSiteAccess());
   browser.permissions.onRemoved.addListener(() => void renderSiteAccess());

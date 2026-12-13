@@ -14,6 +14,9 @@ a { color: var(--accent); cursor: pointer; text-decoration: none; }
 .auto { display: grid; gap: 4px; }
 .auto .muted { font-size: 12px; }
 .auto .muted:empty { display: none; }
+.auto .scope { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.auto .scope select { width: 100%; }
+.auto .turn-off { font-size: 12px; justify-self: start; }
 
 .embeds { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
 .embeds .muted { font-size: 12px; overflow-wrap: anywhere; }
@@ -48,6 +51,7 @@ a { color: var(--accent); cursor: pointer; text-decoration: none; }
 .mobile .switch .track::after { width: 24px; height: 24px; }
 .mobile .switch input:checked + .track::after { transform: translateX(20px); }
 .mobile .auto { gap: 6px; }
+.mobile .auto .scope { font-size: 14px; }
 .mobile .auto .muted, .mobile .rules { font-size: 14px; }
 .mobile .auto .muted { padding: 0 4px; }
 .mobile .progress { height: 6px; border-radius: 3px; }

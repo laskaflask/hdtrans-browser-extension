@@ -31,7 +31,7 @@ Injects the extension's own translation script (content-scripts/translator.js, p
 **Host permissions (optional: http://*/*, https://*/*)**
 
 ```text
-Nothing is granted at install (principle of least privilege). When the user turns on "always translate this site" in the popup, the extension requests access only to that site (and its subdomains) so its Japanese pages translate automatically when they load. Likewise, when a translated page includes a cross-site iframe, the user can click "allow embed translation" in the popup to grant access only to that embed's origin. Users who do not want per-site or per-embed prompts can optionally grant access to all http(s) pages in the settings page. Any granted permission can be revoked at any time in the extension settings or the browser.
+Nothing is granted at install (principle of least privilege). When the user chooses an automatic-translation scope in the popup, the extension requests access only to that scope (the current host, the host and its subdomains, or a parent/root domain and its subdomains) so its Japanese pages translate automatically when they load. A `www` host is a scope of its own. Likewise, when a translated page includes a cross-site iframe, the user can click "allow embed translation" in the popup to grant access only to that embed's origin. Users who do not want per-site or per-embed prompts can optionally grant access to all http(s) pages in the settings page. Any granted permission can be revoked at any time in the extension settings or the browser.
 ```
 
 **contextMenus**
@@ -43,7 +43,7 @@ Adds a single page context menu item that translates the page or, once translate
 **storage**
 
 ```text
-Saves the user's five translation settings (speech style, attribute translation, change watching, progress display, show original alongside) in chrome.storage.sync, which the browser syncs across the user's devices only if the user has Chrome sync on. Saves the user dictionaries they create and the sites/embed origins they chose to allow in chrome.storage.local on this device. Holds the Google access token of the optional Drive sync only in memory (chrome.storage.session).
+Saves the user's five translation settings (speech style, attribute translation, change watching, progress display, show original alongside) in chrome.storage.sync, which the browser syncs across the user's devices only if the user has Chrome sync on. Saves the user dictionaries they create and the automatic-translation scopes, exclusions and embed origins they chose in chrome.storage.local on this device. Holds the Google access token of the optional Drive sync only in memory (chrome.storage.session).
 ```
 
 **identity**

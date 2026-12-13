@@ -35,6 +35,21 @@ License: MIT
 Copyright © 2022 Kiko Beats <josefrancisco.verdu@gmail.com> (kikobeats.com)
 
 ------------------------------------------------------------------------------
+tldts, tldts-core (public suffix list lookup for the automatic-translation scope)
+https://github.com/remusao/tldts
+License: MIT
+
+Copyright (c) 2017 Thomas Parisot, 2018 Rémi Berson
+
+------------------------------------------------------------------------------
+Public Suffix List (the data built into tldts)
+https://publicsuffix.org/list/
+License: MPL-2.0 (https://mozilla.org/MPL/2.0/)
+
+tldts includes the rules of the list in a compiled form. The source form of the list is available
+at https://github.com/publicsuffix/list
+
+------------------------------------------------------------------------------
 MIT License (for the packages above marked MIT)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software
