@@ -264,7 +264,7 @@ async function run(name, url, { frame = true } = {}) {
     // Sections are ordered by importance (settings, dictionaries, site access) and explain least privilege.
     assert.deepEqual(
       await options.evaluate(() => [...document.querySelectorAll('h2')].map((h) => h.textContent.trim())),
-      ['번역 설정', '사용자 사전', '사이트 접근 권한'],
+      ['번역 설정', '사용자 사전', '사전 동기화 (Google Drive)', '사이트 접근 권한'],
     );
     assert.match(await options.evaluate(() => document.body.innerText), /최소 권한 원칙/);
     assert.match(await options.evaluate(() => document.body.innerText), /모든 페이지 접근 허용/);
