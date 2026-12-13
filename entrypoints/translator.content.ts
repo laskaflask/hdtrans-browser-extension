@@ -2,7 +2,7 @@
 // originals so the page can be put back.
 import type { ContentRequest, ContentStatus, PageState, TranslateBatchResponse } from '@/lib/messages';
 import { frameKey, originOf } from '@/lib/sites';
-import { getSettings, settingsItem, type Settings } from '@/lib/storage';
+import { getSettings, settingsItem, type Settings } from '@/lib/settings-storage';
 import { takeBatch } from '@/lib/schedule';
 import { hasJapanese, planBoth, planInline, planLines, type Plan } from '@/lib/text';
 
