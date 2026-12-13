@@ -16,12 +16,16 @@ Drive dictionary sync described under "Network access" below; it is off by defau
 
 **Permissions.** `activeTab` + `scripting`: the page script is injected only into the tab the user
 asks to translate (no host permissions are required). `optional_host_permissions` (`http://*/*`,
-`https://*/*`): nothing is granted at install. When the user turns on "always translate this site" in the
-popup, the popup requests the host permission for that one site (and its subdomains) with
-`permissions.request` from the click handler; once granted, the background script injects the same page
-script and starts the translation when a page of that site finishes loading. Turning the option off
-removes the permission again. The settings page lists both chosen sites (automatic translation) and
-allowed embed origins, each with a button to return it. The same optional permissions are used for
+`https://*/*`): nothing is granted at install. When the user chooses an automatic-translation scope in the
+popup, the popup requests the host permission for that scope (the current host, the host and its
+subdomains, or a parent/root domain and its subdomains) with `permissions.request` from the click
+handler; once granted, the background script injects the same page script and starts the translation
+when a page in that scope finishes loading. A `www` host is its own scope. Turning the option off on
+the host the scope was chosen for removes the permission again. Turning it off on another host inside
+a broader scope only excludes that one host (an exact host name kept in `storage.local`): the scope and
+its permission stay until the user turns the scope off, from a link in the popup or in the settings
+page. The settings page lists chosen scopes, exclusions and allowed embed origins, each with a button to
+undo it. The same optional permissions are used for
 cross-site iframes: when a
 translated page contains an embed the extension may not read, the popup shows an "allow embed
 translation" button and the page shows a small notice; only that frame's origin (for example

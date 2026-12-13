@@ -15,6 +15,9 @@ import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const HOST = 'e2e.example.jp';
+const SUB_HOST = 'sub.e2e.example.jp';
+const WWW_HOST = 'www.e2e.example.jp';
+const ROOT = 'example.jp';
 const FRAME_HOST = 'embed.example.jp';
 const FIREFOX_UUID = '5f0e7d2c-1a3b-4c5d-8e9f-0a1b2c3d4e5f';
 // Good row first, then a row with an unknown POS: the engine skips only the bad row.
@@ -65,14 +68,24 @@ function firefoxPath() {
 
 /** A copy of the build that may open the test host (browser automation cannot grant activeTab).
  *  `pages` are made reachable from the test host, for browsers that cannot be sent to them.
- *  `frame` adds the embed host too: without it the iframe's origin has no permission. */
-function extensionCopy(build, { pages = [], frame = true } = {}) {
+ *  `frame` adds the embed host too: without it the iframe's origin has no permission.
+ *  `subdomains` grants the site patterns the popup would have requested for automatic
+ *  translation of the host and its subdomains. */
+function extensionCopy(build, { pages = [], frame = true, subdomains = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hdtrans-e2e-'));
   fs.cpSync(build, dir, { recursive: true });
   const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
   manifest.host_permissions = [
     ...(manifest.host_permissions ?? []),
     `http://${HOST}/*`,
+    ...(subdomains
+      ? [
+          `http://*.${HOST}/*`,
+          `https://*.${HOST}/*`,
+          `http://*.${ROOT}/*`,
+          `https://*.${ROOT}/*`,
+        ]
+      : []),
     ...(frame ? [`http://${FRAME_HOST}/*`] : []),
   ];
   if (pages.length) {
@@ -93,7 +106,7 @@ const browsers = {
       browser: 'chrome', executablePath: chromiumPath(), headless: true, enableExtensions: [dir],
       // Chromium has no sandbox for root (containers, CI).
       args: [
-        `--host-resolver-rules=MAP ${HOST} 127.0.0.1, MAP ${FRAME_HOST} 127.0.0.1`,
+        `--host-resolver-rules=MAP ${HOST} 127.0.0.1, MAP ${SUB_HOST} 127.0.0.1, MAP ${WWW_HOST} 127.0.0.1, MAP ${FRAME_HOST} 127.0.0.1`,
         ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []),
       ],
     });
@@ -117,7 +130,7 @@ const browsers = {
       env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1' },
       extraPrefsFirefox: {
         'extensions.webextensions.uuids': JSON.stringify({ [manifest.browser_specific_settings.gecko.id]: FIREFOX_UUID }),
-        'network.dns.localDomains': `${HOST},${FRAME_HOST}`,
+        'network.dns.localDomains': `${HOST},${SUB_HOST},${WWW_HOST},${FRAME_HOST}`,
         'extensions.originControls.grantByDefault': true,
       },
     });
@@ -275,6 +288,167 @@ async function run(name, url, { frame = true } = {}) {
   }
 }
 
+/** Runs automatic-translation scope and exclusion flows in a real browser:
+ *  - a chosen parent rule covers a subdomain, and turning the subdomain off excludes just that
+ *    host while the parent rule keeps translating; the options page removes the exclusion;
+ *  - with no rule, choosing the root scope on www requests and stores the root rule, turning
+ *    www off excludes only www (the old www normalization is gone), and the root stays on;
+ *  - turning www back on with the root scope only removes the exclusion, with no second rule. */
+async function runAutoSites(name, url) {
+  const { browser, openPage } = await browsers[name](url, { frame: false, subdomains: true });
+  const errors = [];
+  const watch = (page, label) => {
+    page.on('pageerror', (e) => errors.push(`${label}: ${e.message ?? e}`));
+    page.on('console', (msg) => msg.type() === 'error' && errors.push(`${label}: ${msg.text()}`));
+  };
+  const port = new URL(url).port;
+  const autoUrl = (host) => `http://${host}:${port}/auto.html`;
+  const siteRule = { key: HOST, subdomains: true };
+  const rootRule = { key: ROOT, subdomains: true };
+  try {
+    // An extension page stands in for the background: it has the same extension APIs.
+    const control = await openPage('popup.html');
+    watch(control, 'popup');
+    const storage = (key) =>
+      control.evaluate(async (key) => (await (globalThis.browser ?? chrome).storage.local.get(key))[key], key);
+    const seed = (sites, exceptions = []) =>
+      control.evaluate(async (sites, exceptions) => {
+        const api = globalThis.browser ?? chrome;
+        await api.storage.local.set({ autoSites: sites, autoSiteExceptions: exceptions });
+      }, sites, exceptions);
+    const tabFor = (host) =>
+      control.evaluate(async (host) => {
+        const api = globalThis.browser ?? chrome;
+        const [tab] = await api.tabs.query({ url: `http://${host}/*` });
+        return tab;
+      }, host);
+    const translated = (page) =>
+      until(page, () => document.querySelector('#auto')?.textContent === '내 이미지', undefined, 'the page to translate automatically');
+    // The popup redraws once a switch change is saved; until then the old note stays.
+    const switched = (popup, on, note) =>
+      until(
+        popup,
+        ([on, note]) =>
+          document.querySelector('.auto input[type=checkbox]')?.checked === on &&
+          (document.querySelector('.auto .muted')?.textContent ?? '').includes(note),
+        [on, note],
+        `the switch to turn ${on ? 'on' : 'off'}`,
+      );
+    const original = async (page) => {
+      await sleep(1500);
+      assert.equal(await page.evaluate(() => document.querySelector('#auto')?.textContent), '私のイメージ', 'the page stays original');
+    };
+
+    // 1. A chosen parent rule covers the subdomain. Turning the subdomain off excludes just that host.
+    await seed([siteRule]);
+    const sub = await browser.newPage();
+    watch(sub, 'subdomain');
+    await sub.goto(autoUrl(SUB_HOST));
+    await translated(sub);
+
+    const subTab = await tabFor(SUB_HOST);
+    assert.ok(subTab?.id, 'the subdomain tab exists');
+    const subPopup = await openPage(`popup.html?tabId=${subTab.id}`);
+    watch(subPopup, 'popup (subdomain)');
+    await until(subPopup, () => !!document.querySelector('.auto input[type=checkbox]'), undefined, 'the subdomain switch');
+    assert.equal(await subPopup.evaluate(() => document.querySelector('.auto input[type=checkbox]').checked), true);
+    const subNote = await subPopup.evaluate(() => document.querySelector('.auto .muted')?.textContent ?? '');
+    assert.match(subNote, /e2e\.example\.jp 및 하위 도메인/, 'the note names the chosen parent scope');
+    assert.match(subNote, /끄면 sub\.e2e\.example\.jp만 제외/, 'the note says the switch turns off only this host');
+
+    await subPopup.click('.auto .switch');
+    await switched(subPopup, false, '제외되어');
+    assert.deepEqual(await storage('autoSites'), [siteRule], 'turning off a subdomain keeps its parent rule');
+    assert.deepEqual(await storage('autoSiteExceptions'), [SUB_HOST], 'the subdomain is excluded on its own');
+    await sub.reload({ waitUntil: 'domcontentloaded' });
+    await original(sub);
+
+    // The root site keeps translating automatically.
+    const parent = await browser.newPage();
+    watch(parent, 'parent');
+    await parent.goto(autoUrl(HOST));
+    await translated(parent);
+
+    // The options page shows the subdomain exclusion and removes it without touching the root.
+    const options = await openPage('options.html');
+    watch(options, 'options (auto)');
+    await until(
+      options,
+      (sub) => document.body.innerText.includes(sub) && document.body.innerText.includes('자동 번역 제외'),
+      SUB_HOST,
+      'the subdomain exclusion row',
+    );
+    await options.evaluate((sub) => {
+      const row = [...document.querySelectorAll('.row')].find((r) => r.textContent.includes(sub));
+      row.querySelector('button').click();
+    }, SUB_HOST);
+    await until(control, async () => {
+      const api = globalThis.browser ?? chrome;
+      const { autoSiteExceptions } = await api.storage.local.get('autoSiteExceptions');
+      return autoSiteExceptions.length === 0;
+    }, undefined, 'the subdomain exclusion to be removed');
+    assert.deepEqual(await storage('autoSites'), [siteRule], 'removing an exclusion keeps its parent rule');
+    await sub.reload({ waitUntil: 'domcontentloaded' });
+    await translated(sub);
+
+    // 2. With no rule, www offers the root scope and stores it when chosen.
+    await seed([]);
+    const www = await browser.newPage();
+    watch(www, 'www');
+    await www.goto(autoUrl(WWW_HOST));
+    await original(www);
+
+    const wwwTab = await tabFor(WWW_HOST);
+    assert.ok(wwwTab?.id, 'the www tab exists');
+    const wwwPopup = await openPage(`popup.html?tabId=${wwwTab.id}`);
+    watch(wwwPopup, 'popup (www)');
+    await until(wwwPopup, () => !!document.querySelector('.auto .scope select'), undefined, 'the scope picker');
+    assert.equal(await wwwPopup.evaluate(() => document.querySelector('.auto input[type=checkbox]').checked), false);
+    const scopes = await wwwPopup.evaluate(() =>
+      [...document.querySelectorAll('.auto .scope option')].map((option) => option.textContent.trim()),
+    );
+    assert.ok(scopes.includes('이 호스트만'), `www offers the exact host: ${scopes}`);
+    assert.ok(scopes.includes('이 호스트와 하위 도메인'), `www offers its subdomains: ${scopes}`);
+    const rootScope = scopes.findIndex((label) => label.includes(`${ROOT}(루트)`));
+    assert.ok(rootScope >= 0, `www offers the root domain: ${scopes}`);
+
+    await wwwPopup.select('.auto .scope select', String(rootScope));
+    await wwwPopup.click('.auto .switch');
+    await switched(wwwPopup, true, '자동 번역 범위');
+    assert.deepEqual(await storage('autoSites'), [rootRule], 'the chosen root scope is stored');
+    await translated(www);
+
+    // Turning www off now excludes only www: the root rule and the root page stay automatic.
+    await wwwPopup.click('.auto .switch');
+    await switched(wwwPopup, false, '제외되어');
+    assert.deepEqual(await storage('autoSites'), [rootRule], 'turning www off keeps the root rule');
+    assert.deepEqual(await storage('autoSiteExceptions'), [WWW_HOST], 'www is excluded on its own');
+    await www.reload({ waitUntil: 'domcontentloaded' });
+    await original(www);
+
+    await parent.goto(autoUrl(HOST));
+    await translated(parent);
+
+    // Turning www back on offers the root scope that covers it, and only removes the exclusion:
+    // no second rule for www that the settings page would list (and could not turn off alone).
+    assert.match(
+      await wwwPopup.evaluate(() => document.querySelector('.auto .scope select').selectedOptions[0].textContent),
+      /example\.jp\(루트\)/,
+      'the covering root scope is selected',
+    );
+    await wwwPopup.click('.auto .switch');
+    await switched(wwwPopup, true, '자동 번역 범위');
+    assert.deepEqual(await storage('autoSites'), [rootRule], 'turning www back on adds no rule of its own');
+    assert.deepEqual(await storage('autoSiteExceptions'), [], 'turning www back on removes its exclusion');
+    await www.reload({ waitUntil: 'domcontentloaded' });
+    await translated(www);
+
+    assert.deepEqual(errors, [], 'no errors in the automatic-translation pages');
+  } finally {
+    await browser.close();
+  }
+}
+
 const names = process.argv.slice(2);
 for (const name of names) if (!browsers[name]) throw new Error(`unknown browser: ${name} (chrome, firefox)`);
 const html = fs.readFileSync(path.join(import.meta.dirname, 'page.html'), 'utf8');
@@ -282,12 +456,14 @@ const sameHtml = '<!doctype html><html lang="ja"><head><meta charset="utf-8"></h
 const embedHtml = '<!doctype html><html lang="ja"><head><meta charset="utf-8"></head><body><p id="embed">私のイメージ</p></body></html>';
 const optoutHtml = '<!doctype html><html lang="ja"><head><meta charset="utf-8"></head><body><p id="optout">秘密の文章</p></body></html>';
 const docoptoutHtml = '<!doctype html><html lang="ja" translate="no"><head><meta charset="utf-8"></head><body><p id="docoptout">内緒の話</p></body></html>';
+const autoHtml = '<!doctype html><html lang="ja"><head><meta charset="utf-8"></head><body><p id="auto">私のイメージ</p></body></html>';
 const server = http.createServer((req, res) => {
   res.setHeader('content-type', 'text/html; charset=utf-8');
   if (req.url === '/embed-same.html') return res.end(sameHtml);
   if (req.url === '/embed.html') return res.end(embedHtml);
   if (req.url === '/embed-optout.html') return res.end(optoutHtml);
   if (req.url === '/embed-docoptout.html') return res.end(docoptoutHtml);
+  if (req.url === '/auto.html') return res.end(autoHtml);
   // The frame's real origin, with the server's port, so the page can point at it directly.
   res.end(html.replaceAll('__FRAME_ORIGIN__', `http://${FRAME_HOST}:${server.address().port}`));
 });
@@ -306,6 +482,14 @@ for (const name of names.length ? names : Object.keys(browsers)) {
       failed = true;
       console.error(`✗ ${label}\n${e.stack ?? e}`);
     }
+  }
+  const label = `${name} (subdomain exclusion)`;
+  try {
+    await runAutoSites(name, url);
+    console.log(`✓ ${label}`);
+  } catch (e) {
+    failed = true;
+    console.error(`✗ ${label}\n${e.stack ?? e}`);
   }
 }
 server.close();

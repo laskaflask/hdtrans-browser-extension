@@ -39,10 +39,14 @@ hdTrans 일본어 번역 브라우저 확장 프로그램 · 시행일 2026년 1
 - **제3자 제공**: 개발자가 수집하는 정보가 없으므로 판매하거나 제3자에게 제공하는 정보도 없습니다. 사용자가 켠 동기화가 쓰는
   Google(Drive)과 브라우저 계정 동기화(Google·Mozilla)는 사용자와 해당 회사 사이의 서비스이며 각 회사의 개인정보 정책을 따릅니다.
 - **권한**: 최소 권한 원칙에 따라 기본적으로 어떤 사이트의 접근 권한도 요구하지 않습니다. 우클릭 메뉴, 툴바(주소창) 아이콘, 단축키로 번역을
-  요청한 탭에만 일시적으로 접근합니다. 사용자가 팝업에서 "이 사이트는 항상 자동 번역"을 켠 사이트에 한해서만 그
-  사이트(와 하위 사이트)에 대한 접근 권한을 브라우저에 요청하며, 허용하면 그 사이트를 열 때 자동으로 번역합니다. 이
-  권한은 브라우저의 확장 프로그램 설정에서 언제든 거둘 수 있고, 팝업이나 설정에서 끄면 즉시 취소됩니다. 선택한
-  사이트 목록은 이 기기의 `storage.local`에만 저장하고, 설정 페이지의 "사이트 접근 권한"에서 확인하고 취소할 수 있습니다.
+  요청한 탭에만 일시적으로 접근합니다. 사용자가 팝업에서 자동 번역 범위를 골라 켠 경우 그 범위(현재 호스트,
+  현재 호스트와 하위 도메인, 상위/루트 도메인과 하위 도메인)에 대한 접근 권한만 브라우저에 요청하며, 허용하면 그
+  범위를 열 때 자동으로 번역합니다. 이 권한은 브라우저의 확장 프로그램 설정에서 언제든 거둘 수 있고, 설정에서
+  그 범위를 끄거나 팝업에서 범위 전체를 끄면 즉시 취소됩니다. 선택한 범위 목록은 이 기기의 `storage.local`에만
+  저장하고, 설정 페이지의 "사이트 접근 권한"에서 확인하고 취소할 수 있습니다.
+  더 넓은 범위에 포함된 사이트(예: `example.com` 범위의 `www.example.com`)에서 팝업 스위치를 끄면 그 사이트만
+  자동 번역에서 제외됩니다. 제외는 그 사이트의 번역을 건너뛸 뿐 범위의 접근 권한을 취소하지 않으며, 권한은 그
+  범위를 끌 때 취소됩니다. 제외 목록도 `storage.local`에만 저장하고 설정 페이지에서 해제할 수 있습니다.
   페이지에 포함된 다른 사이트의 iframe(임베드)을 번역할 때도
   모든 사이트 권한을 요구하지 않으며, 팝업에서 사용자가 허용한 프레임 출처만 요청합니다. 허용한 출처 목록도
   `storage.local`에만 저장하고 설정 페이지에서 언제든 권한을 취소할 수 있습니다. 사이트나 임베드마다 권한을 허용하기 번거로운 사용자는 설정 페이지 하단의 "모든 페이지 접근 허용"으로
@@ -72,9 +76,9 @@ The developer does not collect personal data through this extension. There is no
     account sync (Chrome: Google account, Firefox: Mozilla account), the browser syncs these values between your
     devices. That sync is done by the browser and does not pass through any developer server. With browser sync off they
     stay on this device.
-  - The list of automatically translated sites, the embed origins you allowed and the user dictionaries you create are
-    stored only in the extension's local storage (`storage.local`) in this browser and do not leave the device (except
-    the dictionaries if you turn on "Google Drive dictionary sync" below).
+  - The list of automatic-translation scopes, the hosts excluded from them, the embed origins you allowed and the
+    user dictionaries you create are stored only in the extension's local storage (`storage.local`) in this browser
+    and do not leave the device (except the dictionaries if you turn on "Google Drive dictionary sync" below).
   - All of it is removed with the extension. Settings already in browser account sync are managed in the browser's sync settings.
 - **Google Drive dictionary sync (optional, off by default)**: Turned on only when you click "Connect Google Drive"
   on the settings page.
@@ -101,12 +105,17 @@ The developer does not collect personal data through this extension. There is no
 - **Third parties**: The developer collects nothing, so nothing is sold or shared. Google (Drive) used by sync you turn on,
   and browser account sync (Google, Mozilla), are services between you and those companies and follow their privacy policies.
 - **Permissions**: By default no access to all websites is requested. The extension gets temporary access only to
-  the tab you ask to translate (context menu, toolbar or address bar icon, keyboard shortcut). Only for a site where
-  you turn on "always translate this site" in the popup does it ask the browser for access to that site (and its
-  subdomains), and once you allow it, pages of that site are translated automatically. You can take the permission
-  back at any time in the browser's extension settings, and turning the option off in the popup returns it. The list
-  of chosen sites is stored only in this device's `storage.local`, and the settings page's "site access" section
-  shows and can return each one. Cross-site iframes embedded in a page are
+  the tab you ask to translate (context menu, toolbar or address bar icon, keyboard shortcut). Only when you choose
+  an automatic-translation scope in the popup does it ask the browser for access to that scope (the current host,
+  the host and its subdomains, or a parent/root domain and its subdomains), and once you allow it, pages in that
+  scope are translated automatically. A `www` host is a scope of its own, separate from the bare domain. You can
+  take the permission back at any time in the browser's extension settings, and turning a scope off in the settings
+  page, or turning the whole scope off from the popup, returns it. The list of chosen scopes is stored only in this
+  device's `storage.local`, and the settings page's "site access" section shows and can return each one. Turning
+  the popup's switch off on a host inside a broader scope (such as `www.example.com` in an `example.com` scope)
+  only excludes that host: its pages are no longer translated automatically, but the scope keeps its access
+  permission until you turn the scope itself off. The exclusion list is also stored only in `storage.local`, and the
+  settings page can remove each exclusion. Cross-site iframes embedded in a page are
   translated only after you allow that frame's origin from the popup; the origins you allowed are also stored only in
   `storage.local`, and you can return each one in the extension's settings. The settings page also offers
   "Allow access to all pages", which requests access to all http(s) sites at once. Only then does the extension hold

@@ -19,15 +19,31 @@ import type {
   TranslateBatchResponse,
   UiRequest,
 } from '@/lib/messages';
-import { ALL_ORIGINS, frameKey, grantedFor, matchSite, originPattern, sitePatterns } from '@/lib/sites';
 import {
+  ALL_ORIGINS,
+  autoSiteState,
+  enableScope,
+  frameKey,
+  grantedFor,
+  originPattern,
+  removeRules,
+  samePending,
+  sitePatterns,
+  type AutoSitesChange,
+  type SiteRule,
+} from '@/lib/sites';
+import {
+  applyAutoSitesChange,
   autoSitesItem,
   dictRulesItem,
   frameOriginsItem,
+  getAutoSites,
   getSettings,
   migrateLegacySettings,
   pendingSitesItem,
-  updateSites,
+  saveAutoSites,
+  updateList,
+  updatePending,
 } from '@/lib/storage';
 
 const OFFSCREEN_PATH = '/offscreen.html';
@@ -233,13 +249,13 @@ async function ensureOffscreen(): Promise<void> {
   await creatingOffscreen;
 }
 
-/** Translates a loaded page of a site the user chose to translate automatically. */
+/** Translates a loaded page of a site the user chose to translate automatically, unless its host
+ *  was turned off inside a broader rule. */
 async function translateAutomatically(tabId: number, url: string): Promise<void> {
-  const sites = await autoSitesItem.getValue();
-  const site = matchSite(sites, url);
-  if (!site) return;
+  const state = autoSiteState(await getAutoSites(), url);
+  if (!state || state.excluded) return;
   // The user may have taken the permission back in the browser; then the choice no longer counts.
-  if (!(await browser.permissions.contains({ origins: sitePatterns(site) }))) return;
+  if (!(await browser.permissions.contains({ origins: sitePatterns(state.rule) }))) return;
   await sendToPage(tabId, { type: 'translate-page' });
 }
 
@@ -251,19 +267,24 @@ async function permissionsAdded(origins: string[]): Promise<void> {
   void refreshMenu();
 }
 
-/** Saves the pending sites these origins were granted for. */
+/** Applies the pending scopes these origins were granted for, the same way the popup does. */
 async function savePendingSites(origins: string[]): Promise<void> {
-  const granted = (await pendingSitesItem.getValue()).filter((site) => grantedFor(site, origins));
+  const granted = (await pendingSitesItem.getValue()).filter(({ scope }) => grantedFor(scope, origins));
   if (!granted.length) return;
-  await updateSites(autoSitesItem, (sites) => [...sites, ...granted]);
-  await updateSites(pendingSitesItem, (sites) => sites.filter((s) => !granted.includes(s)));
+  let change: AutoSitesChange = { ...(await getAutoSites()), revoke: [] };
+  for (const { scope, host } of granted) {
+    const next = enableScope(change, scope, host);
+    change = { ...next, revoke: [...change.revoke, ...next.revoke] };
+  }
+  await applyAutoSitesChange(change);
+  await updatePending((pending) => pending.filter((p) => !granted.some((g) => samePending(g, p))));
 }
 
 /** Origins granted for cross-origin frames, kept apart from the automatic sites' permissions. */
 async function rememberFrameOrigins(origins: string[]): Promise<void> {
   const siteOrigins = new Set((await autoSitesItem.getValue()).flatMap(sitePatterns));
   const frames = origins.filter((origin) => !siteOrigins.has(origin) && !ALL_ORIGINS.includes(origin));
-  if (frames.length) await updateSites(frameOriginsItem, (saved) => [...saved, ...frames]);
+  if (frames.length) await updateList(frameOriginsItem, (saved) => [...saved, ...frames]);
 }
 
 async function dropRevokedOrigins(removed: string[]): Promise<void> {
@@ -290,12 +311,13 @@ async function missingFrameOrigins(origins: readonly string[]): Promise<string[]
 }
 
 async function dropRevokedSites(): Promise<void> {
-  const sites = await autoSitesItem.getValue();
-  const kept: string[] = [];
-  for (const site of sites) {
-    if (await browser.permissions.contains({ origins: sitePatterns(site) })) kept.push(site);
+  const sites = await getAutoSites();
+  const revoked: SiteRule[] = [];
+  for (const rule of sites.rules) {
+    if (!(await browser.permissions.contains({ origins: sitePatterns(rule) }))) revoked.push(rule);
   }
-  if (kept.length !== sites.length) await autoSitesItem.setValue(kept);
+  // The exceptions inside a revoked rule go with it.
+  if (revoked.length) await saveAutoSites(removeRules(sites, revoked));
 }
 
 /** Opens the popup in a helper tab so the user can allow embed origins without the toolbar icon. */
