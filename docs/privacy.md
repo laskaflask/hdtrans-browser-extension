@@ -1,6 +1,6 @@
 # 개인정보처리방침 (Privacy Policy)
 
-hdTrans 일본어 번역 브라우저 확장 프로그램 · 시행일 2026년 12월 11일
+hdTrans 일본어 번역 브라우저 확장 프로그램 · 시행일 2026년 12월 13일
 
 ## 한국어
 
@@ -57,8 +57,10 @@ hdTrans 일본어 번역 브라우저 확장 프로그램 · 시행일 2026년 1
 
 이 방침이 바뀌면 이 문서와 저장소의 변경 기록에 남깁니다.
 
-**변경 내역**: 2026년 12월 11일 — 번역 설정의 브라우저 계정 동기화(`storage.sync`), 선택 기능인 Google Drive 사전 동기화,
-새 권한 `identity`·`alarms`, 선택 기능이 켜졌을 때의 네트워크 접속을 추가했습니다. (이전: 2026년 10월 23일, 외부 접속 없음)
+**변경 내역**: 2026년 12월 13일 — 자동 번역 범위(현재 호스트, 하위 도메인 포함, 상위/루트 도메인 포함) 선택과
+범위 안 사이트별 제외를 추가하고, `www` 호스트를 별개의 범위로 다루도록 바꿨습니다. 새 권한이나 외부 접속은 없습니다.
+(이전: 2026년 12월 11일, 번역 설정의 브라우저 계정 동기화(`storage.sync`), 선택 기능인 Google Drive 사전 동기화,
+새 권한 `identity`·`alarms`, 선택 기능이 켜졌을 때의 네트워크 접속 추가. 2026년 10월 23일, 외부 접속 없음)
 
  문의는
 [GitHub 이슈](https://github.com/laskaflask/hdtrans-browser-extension/issues)로 받습니다.
@@ -126,9 +128,12 @@ The developer does not collect personal data through this extension. There is no
 
 Changes to this policy are recorded in this document and the repository history.
 
-**Change log**: December 11, 2026 — added browser account sync of translation settings (`storage.sync`), the optional
-Google Drive dictionary sync, the new permissions `identity` and `alarms`, and the network access made only when that option is on.
-(Previously, October 23, 2026: no outside connections.)
+**Change log**: December 13, 2026 — added the choice of automatic-translation scope (the current host, with its
+subdomains, or a parent/root domain) and per-host exclusions inside a scope, and made a `www` host a scope of its own.
+No new permissions or network access.
+(Previously, December 11, 2026: added browser account sync of translation settings (`storage.sync`), the optional
+Google Drive dictionary sync, the new permissions `identity` and `alarms`, and the network access made only when that
+option is on. October 23, 2026: no outside connections.)
 
  Questions:
 [GitHub issues](https://github.com/laskaflask/hdtrans-browser-extension/issues).
